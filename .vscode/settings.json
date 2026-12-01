@@ -1,0 +1,8 @@
+{
+  "vscode-postgres.defaultConnection": "localhost",
+  "vscode-postgres.defaultDatabase": "canchas",
+  "files.associations": {
+    "*.sql": "postgres",
+    "**/migrations/*.sql": "sql"
+  }
+}

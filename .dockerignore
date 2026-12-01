@@ -1,0 +1,8 @@
+target
+.env
+.env.*
+!.env.example
+.vscode
+.git
+queries.sql
+docker-compose.yml
