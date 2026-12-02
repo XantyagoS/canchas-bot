@@ -158,6 +158,7 @@ async fn call_model(st: &AppState, system: &str, messages: &[Value]) -> anyhow::
         "max_tokens": 1024,
         // Thinking depth. Lower = faster replies; booking chat doesn't need deep reasoning.
         "output_config": { "effort": st.cfg.model_effort },
+        "thinking": { "type": if st.cfg.model_thinking { "adaptive" } else { "disabled" } },
         // Explicit breakpoint: tools + system prompt, shared by every customer of the business.
         "system": [{ "type": "text", "text": system, "cache_control": { "type": "ephemeral" } }],
         "tools": tools::definitions(),
