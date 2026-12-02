@@ -29,6 +29,8 @@ pub struct AppState {
 pub struct Config {
     pub anthropic_api_key: String,
     pub model: String,
+    /// output_config.effort: low | medium | high...
+    pub model_effort: String,
     pub ycloud_api_key: Option<String>,
     /// Required: without it anyone could forge webhooks.
     pub ycloud_webhook_secret: String,
@@ -52,6 +54,7 @@ async fn main() -> anyhow::Result<()> {
     let cfg = Config {
         anthropic_api_key: env("ANTHROPIC_API_KEY").expect("missing ANTHROPIC_API_KEY"),
         model: env("MODEL").unwrap_or_else(|| "claude-haiku-5-5".into()),
+        model_effort: env("MODEL_EFFORT").unwrap_or_else(|| "low".into()),
         ycloud_api_key: env("YCLOUD_API_KEY"),
         ycloud_webhook_secret: env("YCLOUD_WEBHOOK_SECRET")
             .expect("missing YCLOUD_WEBHOOK_SECRET (without it anyone could forge webhooks)"),

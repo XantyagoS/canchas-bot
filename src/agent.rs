@@ -16,6 +16,9 @@ use crate::{AppState, tools};
 
 const MAX_ITERATIONS: usize = 6;
 const MAX_HISTORY: i64 = 20;
+/// Older messages are a different conversation: "hoy" meant another day, and replaying
+/// old mistakes makes the model apologize for them. Real bookings come from the database.
+const HISTORY_WINDOW_HOURS: i32 = 6;
 /// Marks messages the staff wrote by hand. They are stored with the assistant role,
 /// which a customer can never write to.
 pub const STAFF_NOTE_PREFIX: &str = "[The business staff replied in person]: ";
@@ -58,11 +61,13 @@ pub async fn respond(
     let mut history: Vec<(String, String)> = sqlx::query_as(
         "select role, content from messages
          where business_id = $1 and customer_phone = $2
+           and created_at > now() - make_interval(hours => $4)
          order by id desc limit $3",
     )
     .bind(business_id)
     .bind(phone)
     .bind(MAX_HISTORY)
+    .bind(HISTORY_WINDOW_HOURS)
     .fetch_all(&st.db)
     .await?;
     history.reverse();
@@ -151,6 +156,8 @@ async fn call_model(st: &AppState, system: &str, messages: &[Value]) -> anyhow::
     let body = json!({
         "model": st.cfg.model,
         "max_tokens": 1024,
+        // Thinking depth. Lower = faster replies; booking chat doesn't need deep reasoning.
+        "output_config": { "effort": st.cfg.model_effort },
         // Explicit breakpoint: tools + system prompt, shared by every customer of the business.
         "system": [{ "type": "text", "text": system, "cache_control": { "type": "ephemeral" } }],
         "tools": tools::definitions(),
@@ -159,6 +166,7 @@ async fn call_model(st: &AppState, system: &str, messages: &[Value]) -> anyhow::
         "cache_control": { "type": "ephemeral" },
     });
 
+    let started = std::time::Instant::now();
     let resp = st
         .http
         .post("https://api.anthropic.com/v1/messages")
@@ -175,7 +183,9 @@ async fn call_model(st: &AppState, system: &str, messages: &[Value]) -> anyhow::
         bail!("model API responded {status}: {json}");
     }
     let u = &json["usage"];
-    tracing::debug!(
+    tracing::info!(
+        ms = started.elapsed().as_millis() as u64,
+        stop = %json["stop_reason"],
         input = %u["input_tokens"],
         cache_read = %u["cache_read_input_tokens"],
         cache_write = %u["cache_creation_input_tokens"],
@@ -264,6 +274,8 @@ Use ONLY this information to answer general questions about the business.
 ## Style
 - Colombian Spanish, friendly and straight to the point. Plain text (this is WhatsApp): no markdown, no headings, no asterisks.
 - Answer only what was asked. Don't repeat information from your previous message, don't apologize more than once, and don't re-offer a booking in every message.
+- Never comment on or correct your earlier messages (no "corrección", "corrijo", "antes te dije"). Just give the right information now.
+- A greeting starts fresh: greet back and ask what they need. Don't resume a booking from an earlier conversation unless the customer brings it up.
 - Short, ordered lines: one idea per line, at most 4 lines. Use "•" for lists. At most one emoji.
 - Never show internal ids (booking ids, UUIDs).
 - Examples of the expected format:
