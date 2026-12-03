@@ -10,6 +10,7 @@ src/
   inbound.rs  → reply to customers; pause the bot when the staff writes by hand
   batcher.rs  → groups messages a customer sends in a row; one batch at a time per customer
   ycloud.rs   → YCloud webhook (signature, customer messages, staff echoes) and sending
+  admin.rs    → bookings pages: /admin/<token> per business, /admin for the operator
 migrations/
   0001_init.sql → schema + seed data
 ```
@@ -77,7 +78,21 @@ Ideas to break it: "el otro sábado", "a las 6 am", "cancela mi reserva", "¿cu�
 
 > Check YCloud's terms to confirm you can operate third-party numbers (your customers') from your account.
 
-### 5. Deploy
+### 5. Bookings pages
+
+Confirmed bookings from today on, grouped by day, refreshed every minute, readable on a phone.
+
+- **Business owner:** each business has a private link, `/admin/<admin_token>`, showing only its bookings. Get it with:
+  ```sql
+  select name, 'https://<your-domain>/admin/' || admin_token as link from businesses;
+  ```
+  If a link leaks, rotate it (the old one stops working at once):
+  ```sql
+  update businesses set admin_token = encode(gen_random_bytes(24), 'hex') where wa_number = '57...';
+  ```
+- **Operator:** set `ADMIN_PASSWORD` (12+ characters) and open `/admin` to see every business. The browser asks for a login: any username, that password.
+
+### 6. Deploy
 
 Anywhere that runs a binary and has Postgres: Fly.io, Railway, a VPS. `cargo build --release` and you're done.
 

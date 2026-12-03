@@ -45,8 +45,14 @@ pub async fn customer_message(
     text: Option<&str>,
 ) -> anyhow::Result<()> {
     let key = (business_id, normalize_phone(customer));
+    // Non-text messages (audio, images, stickers, location...) get no reply at all:
+    // the staff sees them in the WhatsApp Business App and can answer by hand.
+    let Some(text) = text.filter(|t| !t.trim().is_empty()) else {
+        tracing::info!(customer = %mask_phone(&key.1), "non-text message ignored");
+        return Ok(());
+    };
     tracing::info!(customer = %mask_phone(&key.1), "incoming message");
-    if st.batcher.push(key.clone(), business_number, text.map(str::to_owned)) {
+    if st.batcher.push(key.clone(), business_number, Some(text.to_owned())) {
         let st = st.clone();
         tokio::spawn(async move { run_worker(st, key).await });
     }
@@ -85,6 +91,9 @@ async fn reply_to_batch(st: &AppState, key: &Key, batch: Batch) -> anyhow::Resul
     let masked = mask_phone(customer);
     // Several messages in a row become one turn for the agent.
     let text = truncate(&batch.texts.join("\n"), MAX_INPUT_CHARS);
+    if text.is_empty() {
+        return Ok(()); // only non-text messages: nothing to answer
+    }
 
     if is_paused(st, business_id, customer).await? {
         // The staff is handling this customer: keep the messages as context and stay quiet.
@@ -101,16 +110,11 @@ async fn reply_to_batch(st: &AppState, key: &Key, batch: Batch) -> anyhow::Resul
     }
 
     // Customer-facing text stays in Colombian Spanish.
-    let reply = if text.is_empty() {
-        // TODO: audio (transcribe), location, interactive buttons...
-        "Por ahora solo entiendo mensajes de texto 🙏".to_string()
-    } else {
-        match agent::respond(st, business_id, customer, &text).await {
-            Ok(r) => truncate(&r, MAX_REPLY_CHARS),
-            Err(e) => {
-                tracing::error!("agent error: {e:#}");
-                "Uy, tuve un problema procesando tu mensaje. ¿Me lo repites en un momento?".into()
-            }
+    let reply = match agent::respond(st, business_id, customer, &text).await {
+        Ok(r) => truncate(&r, MAX_REPLY_CHARS),
+        Err(e) => {
+            tracing::error!("agent error: {e:#}");
+            "Uy, tuve un problema procesando tu mensaje. ¿Me lo repites en un momento?".into()
         }
     };
 

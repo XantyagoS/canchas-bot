@@ -1,3 +1,4 @@
+mod admin;
 mod agent;
 mod batcher;
 mod inbound;
@@ -40,6 +41,8 @@ pub struct Config {
     pub bot_pause_min: i32,
     /// How long a customer must stop typing before the bot replies to everything they sent.
     pub batch_quiet: Duration,
+    /// Enables /admin (HTTP Basic auth). None = the page doesn't exist.
+    pub admin_password: Option<String>,
 }
 
 #[tokio::main]
@@ -69,6 +72,16 @@ async fn main() -> anyhow::Result<()> {
                 .and_then(|v| v.parse().ok())
                 .unwrap_or(2500),
         ),
+        admin_password: env("ADMIN_PASSWORD").filter(|p| {
+            let ok = p.chars().count() >= admin::MIN_PASSWORD_LEN;
+            if !ok {
+                tracing::warn!(
+                    "ADMIN_PASSWORD shorter than {} characters; /admin disabled",
+                    admin::MIN_PASSWORD_LEN
+                );
+            }
+            ok
+        }),
     };
 
     let db = PgPool::connect(&env("DATABASE_URL").expect("missing DATABASE_URL")).await?;
@@ -86,7 +99,9 @@ async fn main() -> anyhow::Result<()> {
 
     let mut app = Router::new()
         .route("/health", get(|| async { "ok" }))
-        .route("/ycloud/webhook", post(ycloud::receive));
+        .route("/ycloud/webhook", post(ycloud::receive))
+        .route("/admin", get(admin::bookings_page))
+        .route("/admin/{token}", get(admin::business_page));
     // /chat trusts whatever phone it is given: development only, never in production.
     if env("DEV_CHAT").as_deref() == Some("true") {
         tracing::warn!("DEV_CHAT=true: /chat is enabled; never enable it in production");
