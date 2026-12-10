@@ -80,7 +80,7 @@ Ideas to break it: "el otro sábado", "a las 6 am", "cancela mi reserva", "¿cu�
 
 ### 5. Bookings pages
 
-Confirmed bookings from today on, grouped by day, refreshed every minute, readable on a phone.
+A compact week grid (columns = days, rows = hours, one pill badge per booking with the customer's name and a line icon for the court type; light theme only) next to the list of the selected day's bookings, grouped by court type. Tap a booking to message the customer on WhatsApp. Tap a day to select it; the arrows change the week (`?date=YYYY-MM-DD`). Past hours are dimmed, a thin green line marks the current time, and the page refreshes every minute. On a phone the day list goes on top and the week scrolls sideways.
 
 - **Business owner:** each business has a private link, `/admin/<admin_token>`, showing only its bookings. Get it with:
   ```sql
